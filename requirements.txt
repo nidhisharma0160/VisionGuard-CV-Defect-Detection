@@ -1,0 +1,8 @@
+ultralytics==8.1.29
+fastapi==0.110.0
+uvicorn==0.29.0
+python-multipart==0.0.9
+streamlit==1.32.2
+onnx==1.15.0
+onnxruntime==1.17.1
+roboflow==1.1.24

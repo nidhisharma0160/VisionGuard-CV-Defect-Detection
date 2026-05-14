@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.env
+data/
+model_assets/
+.DS_Store

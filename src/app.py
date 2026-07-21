@@ -1,10 +1,8 @@
 import streamlit as st
 import requests
-import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-import io
 
-API_URL = "http://api:8000" # Use docker-compose service name, or localhost if running outside docker
+API_URL = "http://api:8000"
 
 st.set_page_config(
     page_title="VisionGuard Defect Detection",
@@ -13,9 +11,8 @@ st.set_page_config(
 )
 
 st.title("🔍 VisionGuard PCB Defect Detection")
-st.markdown("Upload one or more PCB images to detect defects (Missing hole, Mouse bite, Open circuit, Short circuit, Spur, Spurious copper).")
+st.markdown("Upload one or more PCB images to detect industrial manufacturing defects.")
 
-# Custom CSS for better UI (as requested: "Use Rich Aesthetics")
 st.markdown("""
 <style>
     .stApp {
@@ -39,37 +36,56 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# Function to draw bounding boxes
-def draw_boxes(image, detections):
+
+def get_dynamic_color_palette(class_list):
+    """
+    Generates a dynamic, visually distinct color map for any list of class names.
+    """
+    base_colors = [
+        "#FF3838", "#FF9D9A", "#3D01A4", "#A119FF", "#107AB0",
+        "#26D836", "#2C99A8", "#FFB21D", "#E31A1C", "#FDBF6F"
+    ]
+    color_map = {}
+    for idx, cls in enumerate(class_list):
+        color_map[cls] = base_colors[idx % len(base_colors)]
+    return color_map
+
+
+def fetch_classes_from_api():
+    """Fetches model class names dynamically from API endpoint."""
+    endpoints = [f"{API_URL}/classes", "http://localhost:8000/classes"]
+    for ep in endpoints:
+        try:
+            resp = requests.get(ep, timeout=3)
+            if resp.status_code == 200:
+                data = resp.json()
+                classes = data.get("classes", {})
+                if isinstance(classes, dict):
+                    return list(classes.values())
+                elif isinstance(classes, list):
+                    return classes
+        except Exception:
+            continue
+    # Default fallback class list
+    return ['missing_hole', 'mouse_bite', 'open_circuit', 'short_circuit', 'spur', 'spurious_copper']
+
+
+def draw_boxes(image, detections, color_map):
     img_draw = image.copy()
     draw = ImageDraw.Draw(img_draw)
     
-    # Try to load a font, otherwise use default
     try:
         font = ImageFont.truetype("arial.ttf", 15)
     except IOError:
         font = ImageFont.load_default()
         
-    # Colors for different classes (just a random palette mapping)
-    colors = {
-        "missing_hole": "red",
-        "mouse_bite": "orange",
-        "open_circuit": "yellow",
-        "short_circuit": "blue",
-        "spur": "purple",
-        "spurious_copper": "cyan"
-    }
-
     for det in detections:
         box = det['box']
         cls = det['class']
         conf = det['confidence']
-        color = colors.get(cls, "red")
+        color = color_map.get(cls, "#FF0000")
         
-        # Draw rectangle
         draw.rectangle(box, outline=color, width=3)
-        
-        # Draw label background and text
         label = f"{cls} {conf:.2f}"
         
         if hasattr(font, 'getbbox'):
@@ -87,23 +103,29 @@ def draw_boxes(image, detections):
         
     return img_draw
 
+
+classes_list = fetch_classes_from_api()
+class_color_map = get_dynamic_color_palette(classes_list)
+
+st.sidebar.header("Detected Defect Classes")
+st.sidebar.write(f"Total Model Classes: {len(classes_list)}")
+for cls in classes_list:
+    st.sidebar.markdown(f"- <span style='color:{class_color_map[cls]}; font-weight:bold;'>■</span> {cls}", unsafe_allow_html=True)
+
 uploaded_files = st.file_uploader("Choose PCB Images", type=['png', 'jpg', 'jpeg'], accept_multiple_files=True)
 
 if uploaded_files:
     if st.button("Detect Defects"):
         with st.spinner("Running Inference via API..."):
-            # Prepare files for multipart/form-data
             files_data = []
             for file in uploaded_files:
                 files_data.append(('files', (file.name, file.getvalue(), file.type)))
             
             try:
-                # Use localhost if testing locally without docker network
                 api_endpoint = f"{API_URL}/predict"
                 try:
                     response = requests.post(api_endpoint, files=files_data, timeout=30)
                 except requests.exceptions.ConnectionError:
-                    # Fallback to localhost if API service name fails
                     api_endpoint = "http://localhost:8000/predict"
                     response = requests.post(api_endpoint, files=files_data, timeout=30)
                     
@@ -112,11 +134,8 @@ if uploaded_files:
                     st.success(f"Inference complete in {data['inference_time_ms']:.2f} ms")
                     
                     results = data['results']
-                    
-                    # Display original and processed images side by side
-                    for i, (uploaded_file, result) in enumerate(zip(uploaded_files, results)):
+                    for uploaded_file, result in zip(uploaded_files, results):
                         st.subheader(f"Results for {uploaded_file.name}")
-                        
                         col1, col2 = st.columns(2)
                         
                         image = Image.open(uploaded_file).convert("RGB")
@@ -126,10 +145,9 @@ if uploaded_files:
                         with col2:
                             detections = result['detections']
                             if detections:
-                                drawn_image = draw_boxes(image, detections)
+                                drawn_image = draw_boxes(image, detections, class_color_map)
                                 st.image(drawn_image, caption=f"Detected {len(detections)} defects", use_column_width=True)
                                 
-                                # Show details in an expander
                                 with st.expander("Detection Details"):
                                     for idx, det in enumerate(detections):
                                         st.write(f"{idx+1}. **{det['class']}** (Confidence: {det['confidence']:.2f})")

@@ -1,0 +1,40 @@
+{
+  "overall": {
+    "mAP50": 0.3301,
+    "mAP50_95": 0.2401,
+    "precision": 0.0049,
+    "recall": 0.5556
+  },
+  "per_class": {
+    "missing_hole": {
+      "mAP50": 0.9125,
+      "precision": 0.005,
+      "recall": 1.0
+    },
+    "mouse_bite": {
+      "mAP50": 0.0,
+      "precision": 0.0,
+      "recall": 0.0
+    },
+    "open_circuit": {
+      "mAP50": 0.0,
+      "precision": 0.0,
+      "recall": 0.0
+    },
+    "short_circuit": {
+      "mAP50": 0.1675,
+      "precision": 0.0026,
+      "recall": 0.3333
+    },
+    "spur": {
+      "mAP50": 0.4588,
+      "precision": 0.0071,
+      "recall": 1.0
+    },
+    "spurious_copper": {
+      "mAP50": 0.442,
+      "precision": 0.0144,
+      "recall": 1.0
+    }
+  }
+}
